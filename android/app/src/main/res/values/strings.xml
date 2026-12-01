@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Wellmax Brain</string>
+    <string name="title_activity_main">Wellmax Brain</string>
+    <string name="package_name">vn.wellmax.brain</string>
+    <string name="custom_url_scheme">vn.wellmax.brain</string>
+</resources>

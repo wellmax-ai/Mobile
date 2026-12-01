@@ -1,0 +1,18 @@
+{
+  "appId": "vn.wellmax.brain",
+  "appName": "Wellmax Brain",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    },
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#F6F8FA",
+      "showSpinner": false
+    }
+  }
+}
