@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "799611250677",
+    "project_id": "wellmax-ai",
+    "storage_bucket": "wellmax-ai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:799611250677:android:75122c790cb33a43b422bc",
+        "android_client_info": {
+          "package_name": "vn.wellmax.brain"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC3SHM-YXq-e0CGOA8tX2I4iMYZabPzilk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
