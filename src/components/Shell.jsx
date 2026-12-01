@@ -27,7 +27,7 @@ export default function Shell({ route, children }) {
   const noScroll = route === 'chat-thread'
 
   return (
-    <div className="flex h-full flex-col bg-appbg">
+    <div className="flex h-full flex-col bg-appbg safe-top">
       <main className={`mx-auto w-full max-w-lg flex-1 ${noScroll ? 'overflow-hidden' : 'overflow-y-auto'} ${hideNav ? 'pb-4' : 'pb-24'}`}>{children}</main>
       {!hideNav ? <BottomNav route={route} /> : null}
     </div>

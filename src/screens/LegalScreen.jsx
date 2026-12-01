@@ -101,7 +101,7 @@ export default function LegalScreen() {
   }
 
   return (
-    <div className="min-h-full bg-appbg px-4 pb-10 pt-2">
+    <div className={`min-h-full bg-appbg px-4 pb-10 pt-2 ${user ? '' : 'safe-top'}`}>
       <ScreenHeader title="Điều khoản sử dụng" onBack={goBack} />
 
       <div className="mt-1 rounded-2xl border border-slate-100 bg-white p-4 shadow-card">
