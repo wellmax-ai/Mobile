@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext.jsx'
 import { api, endpoints, getToken } from '../api/client.js'
 import { Field, PrimaryButton, Sheet, inputClass } from '../components/ui.jsx'
 import { useToast } from '../components/Toast.jsx'
+import { navigate } from '../utils/router.js'
 
 export default function LoginScreen() {
   const { login, setUser } = useAuth()
@@ -152,7 +153,7 @@ export default function LoginScreen() {
         <div className="mt-3 text-[24px] font-extrabold tracking-tight text-ink-900">
           wellmax <span className="text-brand-600">brain</span>
         </div>
-        <p className="mt-1 text-[13px] text-ink-600">Hệ thống điều hành bán hàng & vận hành nội bộ</p>
+        <p className="mt-1 text-[13px] text-ink-600">Hệ thống điều hành &amp; vận hành toàn diện</p>
       </div>
 
       <form onSubmit={submit} className="my-auto w-full space-y-4 rounded-[20px] border border-slate-100 bg-white p-5 shadow-card">
@@ -224,6 +225,14 @@ export default function LoginScreen() {
       <p className="text-center text-[11.5px] text-ink-400">
         Wellmax Brain Mobile · v1.0.0 · Hỗ trợ: 0888 622 086
       </p>
+
+      <button
+        type="button"
+        onClick={() => navigate('legal')}
+        className="mt-1 block w-full text-center text-[11.5px] font-semibold text-brand-700 underline"
+      >
+        Điều khoản sử dụng
+      </button>
 
       <Sheet open={forgotOpen} title="Quên mật khẩu" onClose={() => setForgotOpen(false)}>
         <div className="space-y-3">

@@ -25,6 +25,7 @@ import ProfileEditScreen from './screens/ProfileEditScreen.jsx'
 import ContentOpsProductionScreen from './screens/ContentOpsProductionScreen.jsx'
 import ExpensesScreen from './screens/ExpensesScreen.jsx'
 import LeaveRequestScreen from './screens/LeaveRequestScreen.jsx'
+import LegalScreen from './screens/LegalScreen.jsx'
 import ScanOrderScreen from './screens/ScanOrderScreen.jsx'
 
 function WellmaxApp() {
@@ -32,7 +33,7 @@ function WellmaxApp() {
   const { route, param, params } = useHashRoute()
 
   useEffect(() => {
-    if (!loading && !user && route !== 'login') {
+    if (!loading && !user && route !== 'login' && route !== 'legal') {
       window.location.hash = '#/login'
     }
     if (!loading && user && route === 'login') {
@@ -51,7 +52,10 @@ function WellmaxApp() {
     )
   }
 
-  if (!user) return <LoginScreen />
+  if (!user) {
+    if (route === 'legal') return <LegalScreen />
+    return <LoginScreen />
+  }
 
   let screen = null
   switch (route) {
@@ -114,6 +118,9 @@ function WellmaxApp() {
       break
     case 'leave-requests':
       screen = <LeaveRequestScreen openId={params.id || ''} />
+      break
+    case 'legal':
+      screen = <LegalScreen />
       break
     case 'scan-order':
       screen = <ScanOrderScreen />
