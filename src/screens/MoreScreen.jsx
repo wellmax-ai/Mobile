@@ -122,6 +122,14 @@ export default function MoreScreen() {
 
       <div className="pt-2 text-center text-[11px] text-ink-400">Wellmax Brain AI</div>
 
+      <button
+        type="button"
+        onClick={() => navigate('legal')}
+        className="mt-1 block w-full text-center text-[11px] font-semibold text-brand-700 underline"
+      >
+        Điều khoản sử dụng
+      </button>
+
       <Sheet open={settingsOpen} title="Cài đặt" onClose={() => setSettingsOpen(false)}>
         <div className="space-y-3">
           <div className="flex items-center gap-2 rounded-xl border border-line p-3">
