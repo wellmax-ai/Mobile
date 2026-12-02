@@ -53,6 +53,27 @@ body {
   100% { transform: scale(2.2); opacity: 0; }
 }
 
+/* Tia quét xanh chạy dọc khung quét mã (màn Quét đơn hàng) */
+@keyframes scan {
+  0% { top: 6%; opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { top: 94%; opacity: 0; }
+}
+.animate-scan {
+  animation: scan 1.9s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Khung camera quét mã: video do html5-qrcode chèn vào phải hiển thị đủ chiều cao,
+   nếu bị container cắt bớt thì vùng quét (qrbox) lệch khỏi mã → không đọc được. */
+#scan-order-region video {
+  display: block;
+  width: 100% !important;
+  height: auto !important;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
 .animate-sheet {
   animation: slideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

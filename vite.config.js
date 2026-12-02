@@ -12,10 +12,15 @@ const apiTarget = process.env.WM_API_TARGET || 'http://localhost:54723'
 
 export default defineConfig({
   plugins: [react(), ...(useHttps ? [basicSsl()] : [])],
+  // Cho phép chạy 2 dev server song song (LAN HTTPS + tunnel HTTP) mà không giẫm cache của nhau.
+  cacheDir: process.env.WM_CACHE_DIR || 'node_modules/.vite',
   server: {
     host: true,
     port: 5180,
     https: useHttps,
+    // Cho phép tunnel HTTPS thật (ngrok/cloudflared) khi test camera trên iPhone:
+    // iOS chặn getUserMedia với chứng chỉ tự ký nên phải mở qua domain có cert tin cậy.
+    allowedHosts: ['.ngrok-free.app', '.ngrok.io', '.trycloudflare.com', '.loca.lt'],
     watch: {
       ignored: [
         '**/android/**',
