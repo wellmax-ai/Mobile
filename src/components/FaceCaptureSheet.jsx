@@ -5,6 +5,7 @@ import { useToast } from './Toast.jsx'
 import { captureSelfieNative, isNative, vibrate } from '../native/device.js'
 import { analyzeFace, analyzeStill } from '../utils/faceQuality.js'
 import { compressImageFile, dataUrlToFile, resizeDataUrl, FACE_MAX_DIMENSION } from '../utils/imageTools.js'
+import { useSafeArea } from '../utils/safeArea.js'
 
 const POSES = [
   { title: 'Chính diện', hint: 'Nhìn thẳng vào camera, mắt mở, không cười.' },
@@ -15,7 +16,7 @@ const POSES = [
 const GUIDES = [
   'Bỏ khẩu trang, mũ, kính đen; không để tóc che mặt',
   'Đứng nơi đủ sáng, tránh ngược sáng',
-  'Giữ mặt trong khung tròn, cách camera 40–60 cm',
+  'Giữ mặt ở giữa khung hình, cách camera 40–60 cm',
   'Nhìn thẳng vào camera, chỉ một mình trong khung'
 ]
 
@@ -25,6 +26,7 @@ const GUIDES = [
  */
 export default function FaceCaptureSheet({ open, onClose, requiredPhotos = 2, onSaved }) {
   const toast = useToast()
+  const { top: safeTop, bottom: safeBottom } = useSafeArea()
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const fileRef = useRef(null)
@@ -52,13 +54,12 @@ export default function FaceCaptureSheet({ open, onClose, requiredPhotos = 2, on
       reset()
       return undefined
     }
-    if (isNative()) return undefined
 
     let cancelled = false
     const start = async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 960 } },
+          video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 1280 } },
           audio: false
         })
         if (cancelled) {
@@ -91,7 +92,7 @@ export default function FaceCaptureSheet({ open, onClose, requiredPhotos = 2, on
 
   // Chấm điểm liên tục khi camera đang chạy để hướng dẫn người dùng chỉnh tư thế.
   useEffect(() => {
-    if (!open || isNative() || !cameraReady) return undefined
+    if (!open || !cameraReady) return undefined
     let stopped = false
     const tick = () => {
       if (stopped) return
@@ -119,32 +120,24 @@ export default function FaceCaptureSheet({ open, onClose, requiredPhotos = 2, on
     setFailed(null)
     try {
       let shot = null
-      if (isNative()) {
+      if (cameraReady) {
+        const video = videoRef.current
+        if (!video || !video.videoWidth) throw new Error('Camera chưa sẵn sàng, vui lòng thử lại.')
+        // Giữ nguyên tỉ lệ khung hình; chỉ thu nhỏ cạnh dài về FACE_MAX_DIMENSION.
+        const scale = Math.min(1, FACE_MAX_DIMENSION / Math.max(video.videoWidth, video.videoHeight))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(video.videoWidth * scale)
+        canvas.height = Math.round(video.videoHeight * scale)
+        const context = canvas.getContext('2d')
+        context.drawImage(video, 0, 0, canvas.width, canvas.height)
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.86)
+        shot = { dataUrl, file: dataUrlToFile(dataUrl, `face-${Date.now()}.jpg`) }
+      } else if (isNative()) {
         const captured = await captureSelfieNative()
         if (!captured?.file) return
         shot = captured
       } else {
-        const video = videoRef.current
-        if (!video || !video.videoWidth) throw new Error('Camera chưa sẵn sàng, vui lòng thử lại.')
-        const side = Math.min(video.videoWidth, video.videoHeight)
-        const dimension = Math.min(FACE_MAX_DIMENSION, side)
-        const canvas = document.createElement('canvas')
-        canvas.width = dimension
-        canvas.height = dimension
-        const context = canvas.getContext('2d')
-        context.drawImage(
-          video,
-          (video.videoWidth - side) / 2,
-          (video.videoHeight - side) / 2,
-          side,
-          side,
-          0,
-          0,
-          dimension,
-          dimension
-        )
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.86)
-        shot = { dataUrl, file: dataUrlToFile(dataUrl, `face-${Date.now()}.jpg`) }
+        throw new Error('Camera chưa sẵn sàng, vui lòng thử lại.')
       }
 
       const quality = await analyzeStill(shot.dataUrl)
@@ -238,11 +231,11 @@ export default function FaceCaptureSheet({ open, onClose, requiredPhotos = 2, on
   const pose = POSES[Math.min(shots.length, POSES.length - 1)]
   const analysis = failed?.quality || live || (shots.length ? shots[shots.length - 1].quality : null)
   const checks = analysis?.checks || []
-  const blocking = isNative() ? null : live
-  const shutterDisabled = busy || saving || shots.length >= total || (!isNative() && !cameraReady)
+  const blocking = live
+  const shutterDisabled = busy || saving || shots.length >= total || (!cameraReady && !isNative())
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col bg-slate-950 text-white">
+    <div className="fixed inset-0 z-[70] flex flex-col bg-slate-950 text-white" style={{ paddingTop: safeTop }}>
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
         <div className="min-w-0">
           <p className="text-[14px] font-extrabold">Dữ liệu khuôn mặt chấm công</p>
@@ -262,47 +255,34 @@ export default function FaceCaptureSheet({ open, onClose, requiredPhotos = 2, on
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 pb-4">
-        {/* Khung camera */}
-        <div className="relative mx-auto mt-3 aspect-square w-full max-w-[360px] overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-slate-900 to-slate-800">
-          {isNative() ? (
+        {/* Khung camera — rộng tối đa, không cắt khung tròn */}
+        <div className="relative mx-auto mt-3 aspect-[4/5] w-full overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-slate-900 to-slate-800">
+          <video
+            ref={videoRef}
+            playsInline
+            muted
+            autoPlay
+            className={`h-full w-full object-cover ${cameraReady ? '' : 'hidden'}`}
+          />
+          {!cameraReady ? (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-6 text-center">
               {failed ? (
-                <img src={failed.shot.dataUrl} alt="Ảnh vừa chụp" className="h-full w-full object-cover" />
+                <img src={failed.shot.dataUrl} alt="Ảnh vừa chụp" className="absolute inset-0 h-full w-full object-cover" />
               ) : shots.length > 0 ? (
-                <img src={shots[shots.length - 1].dataUrl} alt="Ảnh đã chụp" className="h-full w-full object-cover" />
+                <img src={shots[shots.length - 1].dataUrl} alt="Ảnh đã chụp" className="absolute inset-0 h-full w-full object-cover" />
               ) : (
                 <>
                   <Camera className="h-10 w-10 text-brand-400" />
-                  <p className="text-[12px] font-semibold text-slate-200">Bấm nút bên dưới để mở camera trước</p>
-                  <p className="text-[11px] text-slate-400">Giữ mặt trong khung tròn khi chụp</p>
+                  <p className="text-[12px] font-semibold text-slate-200">
+                    {cameraError || 'Bấm nút bên dưới để mở camera'}
+                  </p>
+                  <p className="text-[11px] text-slate-400">Giữ mặt ở giữa khung hình khi chụp</p>
                 </>
               )}
             </div>
-          ) : (
-            <>
-              <video ref={videoRef} playsInline muted className={`h-full w-full object-cover ${cameraReady ? '' : 'hidden'}`} />
-              {!cameraReady ? (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-6 text-center">
-                  <Camera className="h-10 w-10 text-slate-500" />
-                  <p className="text-[11.5px] text-slate-300">{cameraError || 'Đang mở camera…'}</p>
-                </div>
-              ) : null}
-              {failed ? <img src={failed.shot.dataUrl} alt="Ảnh vừa chụp" className="absolute inset-0 h-full w-full object-cover" /> : null}
-            </>
-          )}
-
-          {/* Khung định vị khuôn mặt */}
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div
-              className={`h-[76%] w-[62%] rounded-[50%] border-[3px] transition-colors ${
-                analysis && analysis.ok ? 'border-emerald-400' : 'border-white/70'
-              }`}
-              style={{ boxShadow: '0 0 0 9999px rgba(2, 6, 23, 0.45)' }}
-            />
-          </div>
-          {!failed && analysis && !analysis.ok ? (
-            <div className="animate-scan pointer-events-none absolute inset-x-8 top-1/2 h-[2px] bg-gradient-to-r from-transparent via-brand-500 to-transparent" />
           ) : null}
+
+          {failed && cameraReady ? <img src={failed.shot.dataUrl} alt="Ảnh vừa chụp" className="absolute inset-0 h-full w-full object-cover" /> : null}
 
           {shots.length > 0 ? (
             <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1.5">
@@ -350,7 +330,7 @@ export default function FaceCaptureSheet({ open, onClose, requiredPhotos = 2, on
             {(checks.length ? checks : [{ id: 'pending', label: 'Đang chấm chất lượng ảnh…', ok: null }]).map((item) => (
               <div key={item.id} className="flex items-start gap-1.5">
                 <span
-                  className={`mt-[1px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[9px] font-black ${
+                  className={`mt-[1px] flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10.5px] font-black ${
                     item.ok === true ? 'bg-emerald-500 text-slate-950' : item.ok === false ? 'bg-amber-500 text-slate-950' : 'bg-white/20 text-white/70'
                   }`}
                 >
@@ -415,7 +395,7 @@ export default function FaceCaptureSheet({ open, onClose, requiredPhotos = 2, on
         {progress ? <p className="mt-2 text-center text-[11px] text-slate-300">{progress}</p> : null}
       </div>
 
-      <div className="border-t border-white/10 px-4 py-3">
+      <div className="border-t border-white/10 px-4 pt-3" style={{ paddingBottom: Math.max(12, safeBottom) }}>
         <input
           ref={fileRef}
           type="file"

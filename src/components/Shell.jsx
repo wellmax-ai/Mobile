@@ -1,4 +1,5 @@
 import BottomNav from './BottomNav.jsx'
+import { useSafeArea } from '../utils/safeArea.js'
 
 const NO_NAV_ROUTES = [
   'order',
@@ -25,10 +26,14 @@ const NO_NAV_ROUTES = [
 export default function Shell({ route, children }) {
   const hideNav = NO_NAV_ROUTES.includes(route)
   const noScroll = route === 'chat-thread'
+  const { top, bottom } = useSafeArea()
 
   return (
-    <div className="flex h-full flex-col bg-appbg safe-top">
-      <main className={`mx-auto w-full max-w-lg flex-1 ${noScroll ? 'overflow-hidden' : 'overflow-y-auto'} ${hideNav ? 'pb-4' : 'pb-24'}`}>{children}</main>
+    <div className="flex h-full flex-col bg-appbg" style={{ paddingTop: top }}>
+      <main
+        className={`mx-auto w-full max-w-lg flex-1 ${noScroll ? 'overflow-hidden' : 'overflow-y-auto'} ${hideNav ? 'pb-4' : 'pb-24'}`}
+        style={hideNav ? { paddingBottom: bottom + 8 } : undefined}
+      >{children}</main>
       {!hideNav ? <BottomNav route={route} /> : null}
     </div>
   )

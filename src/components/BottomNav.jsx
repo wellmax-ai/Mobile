@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext.jsx'
 import { api, endpoints } from '../api/client.js'
 import { cls } from '../utils/format.js'
 import { navigate } from '../utils/router.js'
+import { useSafeArea } from '../utils/safeArea.js'
 
 const TABS = [
   { key: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard, routes: ['dashboard'] },
@@ -15,6 +16,7 @@ const TABS = [
 
 export default function BottomNav({ route }) {
   const { user } = useAuth()
+  const { bottom } = useSafeArea()
   const [chatUnread, setChatUnread] = useState(0)
   const [orderBadge, setOrderBadge] = useState(0)
 
@@ -48,7 +50,7 @@ export default function BottomNav({ route }) {
   }, [user?.id])
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur safe-bottom">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur" style={{ paddingBottom: bottom }}>
       <div className="mx-auto flex max-w-lg items-stretch justify-between px-2 pb-1 pt-1.5">
         {TABS.map((tab) => {
           const active = tab.routes.includes(route)

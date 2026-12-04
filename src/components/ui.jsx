@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { cls } from '../utils/format.js'
+import { useSafeArea } from '../utils/safeArea.js'
 
 export function Card({ className = '', children, onClick }) {
   return (
@@ -98,6 +99,7 @@ export function ErrorBox({ message, onRetry }) {
 }
 
 export function Sheet({ open, title, onClose, children, full = false }) {
+  const { bottom } = useSafeArea()
   useEffect(() => {
     if (!open) return undefined
     const previous = document.body.style.overflow
@@ -122,7 +124,10 @@ export function Sheet({ open, title, onClose, children, full = false }) {
           </button>
         </div>
         {title ? <div className="px-4 pt-3 text-[15px] font-bold text-ink-900">{title}</div> : null}
-        <div className={cls('overflow-y-auto px-4 pb-6 pt-3', full ? 'h-[calc(92%-56px)]' : 'max-h-[70vh]')}>{children}</div>
+        <div
+          className={cls('overflow-y-auto px-4 pt-3', full ? 'h-[calc(92%-56px)]' : 'max-h-[70vh]')}
+          style={{ paddingBottom: Math.max(24, bottom + 12) }}
+        >{children}</div>
       </div>
     </div>
   )

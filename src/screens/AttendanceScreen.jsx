@@ -187,11 +187,11 @@ export default function AttendanceScreen() {
     return off
   }, [runSync])
 
-  // Camera trước: native dùng camera hệ thống, web dùng live preview trong khung mặt.
+  // Camera trước: thử live preview trên cả native (WKWebView hỗ trợ getUserMedia);
+  // nếu không mở được thì dùng camera hệ thống khi chụp.
   useEffect(() => {
     let cancelled = false
     const start = async () => {
-      if (isNative()) return
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 960 } },
@@ -222,7 +222,7 @@ export default function AttendanceScreen() {
 
   // Nhận diện liên tục khi đang mở camera trước (chỉ khi đã có ảnh khuôn mặt đăng ký).
   useEffect(() => {
-    if (isNative() || !cameraReady || photos.length > 0 || faceRefs.length === 0) return undefined
+    if (!cameraReady || photos.length > 0 || faceRefs.length === 0) return undefined
     let stopped = false
     let timer = null
     const tick = () => {
@@ -241,27 +241,27 @@ export default function AttendanceScreen() {
   const captureWeb = () => {
     const video = videoRef.current
     if (!video || !video.videoWidth) return null
-    const size = Math.min(video.videoWidth, video.videoHeight)
+    // Giữ nguyên tỉ lệ khung hình (không cắt vuông) để ảnh rộng nhất có thể.
+    const maxSide = 960
+    const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight))
     const canvas = document.createElement('canvas')
-    canvas.width = 720
-    canvas.height = 720
+    canvas.width = Math.round(video.videoWidth * scale)
+    canvas.height = Math.round(video.videoHeight * scale)
     const context = canvas.getContext('2d')
-    context.drawImage(video, (video.videoWidth - size) / 2, (video.videoHeight - size) / 2, size, size, 0, 0, 720, 720)
+    context.drawImage(video, 0, 0, canvas.width, canvas.height)
     const dataUrl = canvas.toDataURL('image/jpeg', 0.82)
     return { dataUrl, file: dataUrlToFile(dataUrl, `checkin-${Date.now()}.jpg`) }
   }
 
   const captureSingle = async () => {
-    if (isNative()) {
+    let captured = cameraReady ? captureWeb() : null
+
+    // Không có live preview → dùng camera hệ thống (native).
+    if (!captured && isNative()) {
       const result = await captureSelfieNative()
-      if (!result?.file) return null
-      const captured = { dataUrl: result.dataUrl, file: result.file }
-      setPhotos((previous) => [...previous, captured])
-      vibrate()
-      await evaluateDataUrl(result.dataUrl)
-      return captured
+      if (result?.file) captured = { dataUrl: result.dataUrl, file: result.file }
     }
-    const captured = captureWeb()
+
     if (!captured) {
       toast('Camera chưa sẵn sàng. Vui lòng thử lại.', 'warning')
       return null
@@ -482,15 +482,34 @@ export default function AttendanceScreen() {
         </div>
       </div>
 
-      {/* 2. Camera trước */}
-      <div className="relative h-[218px] shrink-0 overflow-hidden rounded-[20px] border border-slate-700/70 bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 p-3 text-white shadow-card">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-15"
-          style={{ backgroundImage: 'radial-gradient(#94A3B8 1px, transparent 1px)', backgroundSize: '16px 16px' }}
-        />
+      {/* 2. Camera trước — khung hình rộng, không cắt khung tròn */}
+      <div className="relative h-[248px] shrink-0 overflow-hidden rounded-[20px] border border-slate-700/70 bg-slate-900 text-white shadow-card">
+        {photo ? (
+          <img src={photo.dataUrl} alt="Ảnh chấm công" className="absolute inset-0 h-full w-full object-cover" />
+        ) : (
+          <>
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              autoPlay
+              className={`absolute inset-0 h-full w-full object-cover ${cameraReady ? '' : 'hidden'}`}
+            />
+            {!cameraReady ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 px-6 text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-700 text-[20px] font-extrabold text-slate-200 shadow-inner">
+                  {initials(user?.name)}
+                </div>
+                <p className="text-[11.5px] text-slate-300">
+                  Camera chưa mở được — bấm “Chụp thử” hoặc “Chụp ảnh &amp; Check-in”
+                </p>
+              </div>
+            ) : null}
+          </>
+        )}
 
-        <div className="relative z-10 flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/55 px-2.5 py-1 text-[11.5px] font-semibold backdrop-blur-md">
+        <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 p-2.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/55 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md">
             <span
               className={`h-2 w-2 rounded-full ${
                 state !== 'not_checked_in'
@@ -514,7 +533,9 @@ export default function AttendanceScreen() {
                       ? 'Khuôn mặt chưa khớp dữ liệu'
                       : match.state === 'noface'
                         ? 'Đưa khuôn mặt vào khung'
-                        : 'Camera trước • Sẵn sàng'}
+                        : cameraReady
+                          ? 'Camera trước • Sẵn sàng'
+                          : 'Camera trước • Chưa mở'}
           </span>
 
           <div className="flex items-center gap-1.5">
@@ -538,45 +559,18 @@ export default function AttendanceScreen() {
           </div>
         </div>
 
-        <div className="relative z-10 my-1 flex flex-1 flex-col items-center justify-center">
-          <div className={`relative flex h-[132px] w-[116px] flex-col items-center justify-center overflow-hidden rounded-[60px] border-[3px] ${state === 'checked_out' || photo ? 'border-emerald-400' : 'border-brand-500'} bg-slate-800/90 shadow-lg`}>
-            {photo ? (
-              <img src={photo.dataUrl} alt="Ảnh chấm công" className="h-full w-full object-cover" />
-            ) : isNative() ? (
-              <>
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-700 text-[17px] font-extrabold text-slate-200 shadow-inner">
-                  {initials(user?.name)}
-                </div>
-                <div className="mt-1.5 h-11 w-20 rounded-t-full bg-slate-700/70" />
-              </>
-            ) : (
-              <>
-                <video ref={videoRef} playsInline muted className={`h-full w-full object-cover ${cameraReady ? '' : 'hidden'}`} />
-                {!cameraReady ? (
-                  <>
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-700 text-[17px] font-extrabold text-slate-200 shadow-inner">
-                      {initials(user?.name)}
-                    </div>
-                    <div className="mt-1.5 h-11 w-20 rounded-t-full bg-slate-700/70" />
-                  </>
-                ) : null}
-              </>
-            )}
+        {flash ? <div className="pointer-events-none absolute inset-0 z-10 bg-white/25" /> : null}
 
-            {flash ? <div className="pointer-events-none absolute inset-0 bg-white/25" /> : null}
-
-            {!photo ? (
-              <div className="animate-scan absolute inset-x-2 h-[2px] bg-gradient-to-r from-transparent via-brand-500 to-transparent" />
-            ) : (
-              <div className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#16A34A] text-white shadow">
-                <Check className="h-3 w-3" />
-              </div>
-            )}
+        {photo ? (
+          <div className="absolute right-2.5 top-14 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-[#16A34A] text-white shadow">
+            <Check className="h-3.5 w-3.5" />
           </div>
-        </div>
+        ) : cameraReady ? (
+          <div className="animate-scan absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-brand-500 to-transparent" />
+        ) : null}
 
-        <div className="relative z-10 text-center">
-          <span className="rounded-full bg-black/50 px-3 py-0.5 text-[11.5px] font-medium text-slate-200">
+        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/25 to-transparent px-3 pb-2.5 pt-8 text-center">
+          <span className="rounded-full bg-black/55 px-3 py-0.5 text-[11px] font-medium text-slate-100">
             {photos.length > 0
               ? `Đã chụp ${photos.length}/${requiredPhotos} ảnh khuôn mặt • ${user?.name || ''}`
               : match.state === 'matched'
@@ -585,7 +579,9 @@ export default function AttendanceScreen() {
                   ? 'Khuôn mặt gần khớp ảnh đã đăng ký — chỉnh lại tư thế/ánh sáng'
                   : match.state === 'mismatch'
                     ? 'Khuôn mặt chưa khớp ảnh đã đăng ký — chỉnh lại tư thế/ánh sáng'
-                    : 'Đưa khuôn mặt vào giữa khung tròn để nhận diện'}
+                    : cameraReady
+                      ? 'Đưa khuôn mặt vào giữa khung hình để nhận diện'
+                      : 'Bấm “Chụp ảnh & Check-in” để mở camera'}
           </span>
         </div>
       </div>
@@ -597,7 +593,7 @@ export default function AttendanceScreen() {
             photos[index] ? (
               <img key={index} src={photos[index].dataUrl} alt={`Ảnh ${index + 1}`} className="h-8 w-8 rounded-md border border-emerald-300 object-cover" />
             ) : (
-              <span key={index} className="flex h-8 w-8 items-center justify-center rounded-md border border-dashed border-slate-300 text-[9px] font-bold text-slate-400">
+              <span key={index} className="flex h-8 w-8 items-center justify-center rounded-md border border-dashed border-slate-300 text-[10.5px] font-bold text-slate-400">
                 {index + 1}
               </span>
             )
