@@ -7,6 +7,13 @@ import { useToast } from '../components/Toast.jsx'
 import { formatNumber, formatVND } from '../utils/format.js'
 import { navigate } from '../utils/router.js'
 
+const formatRate = (value) => {
+  const n = Number(value || 0)
+  if (!n) return ''
+  const text = Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
+  return `${text}%`
+}
+
 export default function PayrollScreen({ initialMonth = '' }) {
   const { user } = useAuth()
   const toast = useToast()
@@ -56,10 +63,22 @@ export default function PayrollScreen({ initialMonth = '' }) {
   const allowances = Number(current.responsibilityAllowance || 0) + Number(current.travelAllowance || 0)
     + Number(current.phoneAllowance || 0) + Number(current.concurrentAllowance || 0)
 
+  const personalRate = formatRate(current.personalCommissionRate)
+  const teamRate = formatRate(current.teamCommissionRate)
   const incomeRows = [
     ['Lương cứng theo ngày công', current.actualBaseSalary ?? current.baseSalary ?? 0],
-    [`Hoa hồng doanh số (${formatNumber(current.personalRevenue)})`, current.personalCommission],
-    ['Hoa hồng team', current.teamCommission],
+    [
+      personalRate
+        ? `Hoa hồng doanh số (${personalRate} - ${formatNumber(current.personalRevenue)}đ)`
+        : `Hoa hồng doanh số (${formatNumber(current.personalRevenue)}đ)`,
+      current.personalCommission
+    ],
+    [
+      teamRate
+        ? `Hoa hồng team (${teamRate} - ${formatNumber(current.teamRevenue)}đ)`
+        : 'Hoa hồng team',
+      current.teamCommission
+    ],
     ['Lương ngày phép', current.paidLeaveSalary],
     ['Tiền tăng ca', current.overtimeSalary],
     ['Thưởng khác', Number(current.otherBonus || 0) + Number(current.otherAddition || 0)],

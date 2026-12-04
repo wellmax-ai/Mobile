@@ -7,9 +7,10 @@ import { formatDateTime, formatNumber, monthKey } from '../utils/format.js'
 
 const STATUS_OPTIONS = [
   { key: '', label: 'Tất cả' },
-  { key: 'NotStarted', label: 'Chưa bắt đầu' },
-  { key: 'RoughCut', label: 'Cắt thô' },
-  { key: 'Editing', label: 'Đang dựng' },
+  { key: 'ContentNotFinalized', label: 'Chưa chốt content' },
+  { key: 'ContentFinalized', label: 'Đã chốt content' },
+  { key: 'Shot', label: 'Đã quay' },
+  { key: 'RoughCut', label: 'Đã cắt thô' },
   { key: 'Demo', label: 'Demo' },
   { key: 'Fixing', label: 'Đang sửa' },
   { key: 'Fixed', label: 'Đã sửa' },
@@ -20,13 +21,14 @@ const STATUS_OPTIONS = [
 const EDIT_STATUS_OPTIONS = STATUS_OPTIONS.filter((option) => option.key)
 
 const STATUS_TONE = {
-  NotStarted: 'bg-slate-100 text-slate-600',
-  RoughCut: 'bg-sky-50 text-sky-700',
-  Editing: 'bg-indigo-50 text-indigo-700',
+  ContentNotFinalized: 'bg-slate-100 text-slate-600',
+  ContentFinalized: 'bg-cyan-50 text-cyan-700',
+  Shot: 'bg-purple-50 text-purple-700',
+  RoughCut: 'bg-orange-50 text-orange-700',
   Demo: 'bg-violet-50 text-violet-700',
   Fixing: 'bg-amber-50 text-amber-700',
   Fixed: 'bg-emerald-50 text-emerald-700',
-  PendingReview: 'bg-orange-50 text-orange-700',
+  PendingReview: 'bg-indigo-50 text-indigo-700',
   Final: 'bg-emerald-600 text-white'
 }
 

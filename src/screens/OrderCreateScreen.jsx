@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, ChevronLeft, Gift, Loader2, Minus, Package, Plus, RefreshCcw, Search, Trash2, User, Wallet, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Gift, Loader2, Minus, Package, Plus, RefreshCcw, Search, Trash2, User, Wallet, X } from 'lucide-react'
 import { api, endpoints } from '../api/client.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { Card, Field, GhostButton, Loading, Sheet, StatusPill, inputClass } from '../components/ui.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { getWards, PROVINCES } from '../data/vnAddress.js'
 import { getDistricts3, getProvinces3, getWards3, loadVnLocations } from '../data/vnLocations.js'
-import { formatNumber, formatVND, todayISO, uuid } from '../utils/format.js'
+import { formatNumber, formatVND, todayISO, uuid, ERP_STATUS } from '../utils/format.js'
 import { digitsOnly, groupDigits } from '../utils/number.js'
 import { navigate } from '../utils/router.js'
 
@@ -40,6 +40,10 @@ export default function OrderCreateScreen({ orderId = '' }) {
   const [trackingCode, setTrackingCode] = useState('')
   const [orderStatusLabel, setOrderStatusLabel] = useState('')
   const [orderStatusCode, setOrderStatusCode] = useState(null)
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [statusSaving, setStatusSaving] = useState(false)
+  const [spxItemName, setSpxItemName] = useState('')
+  const [shipperNote, setShipperNote] = useState('')
   const [spxSyncing, setSpxSyncing] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState('COD')
   const [shippingFee, setShippingFee] = useState('')
@@ -95,6 +99,8 @@ export default function OrderCreateScreen({ orderId = '' }) {
         setTrackingCode(order.tracking || '')
         setOrderStatusLabel(Number(order.statusCode) === 3 ? 'Đã đồng bộ ERP' : (order.statusLabel || ''))
         setOrderStatusCode(Number(order.statusCode ?? -1))
+        setSpxItemName(order.spxItemName || '')
+        setShipperNote(order.shipperNote || '')
         setPaymentMethod(order.paymentMethod || 'COD')
         setShippingFee(String(order.shippingFee || ''))
         setDiscount(String(order.discountAmount || ''))
@@ -266,6 +272,25 @@ export default function OrderCreateScreen({ orderId = '' }) {
     }
   }
 
+  const changeStatus = async (key) => {
+    if (!orderId || statusSaving) return
+    setStatusSaving(true)
+    try {
+      const result = await api(endpoints.orderStatus(orderId), { method: 'PUT', body: { status: key } })
+      const option = ERP_STATUS.find((item) => item.key === key)
+      setOrderStatusLabel(result?.statusLabel || option?.label || key)
+      setOrderStatusCode(Number(result?.statusCode ?? key))
+      if (result?.tracking) setTrackingCode(result.tracking)
+      setStatusOpen(false)
+      if (result?.shippingError) toast(result.shippingError, 'warning')
+      else toast('Đã cập nhật trạng thái đơn.', 'success')
+    } catch (error) {
+      toast(error?.payload?.message || error?.message || 'Không cập nhật được trạng thái.', 'error')
+    } finally {
+      setStatusSaving(false)
+    }
+  }
+
   const save = async (thenPush = false) => {
     for (const target of [1, 2, 3]) {
       const message = validate(target)
@@ -294,6 +319,8 @@ export default function OrderCreateScreen({ orderId = '' }) {
             ward: customer.ward,
             addressLevel,
             note: customer.note || '',
+            shipperNote: shipperNote || '',
+            spxItemName: spxItemName || '',
             paymentMethod,
             staff: staff?.name || '',
             channel: channel?.name || '',
@@ -326,6 +353,10 @@ export default function OrderCreateScreen({ orderId = '' }) {
           staff: staff?.name || '',
           status: 'Ready',
           note: customer.note || '',
+          shipping: {
+            itemName: spxItemName || '',
+            shipperNote: shipperNote || ''
+          },
           paymentMethod,
           carrier,
           trackingCode: trackingCode.trim() || null,
@@ -483,11 +514,6 @@ export default function OrderCreateScreen({ orderId = '' }) {
               </button>
             </Field>
           </div>
-          <div className="mt-2">
-            <Field label="Ghi chú">
-              <textarea value={customer.note} onChange={(event) => setCustomer({ ...customer, note: event.target.value })} rows={2} placeholder="VD: Gửi kèm hóa đơn VAT, xuất kho…" className={inputClass} />
-            </Field>
-          </div>
         </Card>
       ) : null}
 
@@ -602,10 +628,17 @@ export default function OrderCreateScreen({ orderId = '' }) {
         <>
           <Card>
             {isEdit ? (
-              <div className="mb-3 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+              <button
+                type="button"
+                onClick={() => setStatusOpen(true)}
+                className="mb-3 flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left active:bg-slate-100"
+              >
                 <span className="text-[11.5px] font-semibold text-ink-600">Trạng thái đơn</span>
-                <StatusPill status={orderStatusLabel || 'Đang tải'} />
-              </div>
+                <span className="flex items-center gap-1">
+                  <StatusPill status={orderStatusLabel || 'Đang tải'} />
+                  <ChevronRight className="h-4 w-4 text-ink-400" />
+                </span>
+              </button>
             ) : null}
 
             <Field label="Đơn vị vận chuyển">
@@ -676,6 +709,42 @@ export default function OrderCreateScreen({ orderId = '' }) {
               </Field>
               <Field label="Đã thanh toán">
                 <input value={groupDigits(paid)} onChange={(event) => setPaid(digitsOnly(event.target.value))} inputMode="numeric" placeholder="0" className={`${inputClass} text-right`} />
+              </Field>
+            </div>
+
+            <div className="mt-3">
+              <Field label="Tên sản phẩm (in trên bill SPX)">
+                <input
+                  value={spxItemName}
+                  onChange={(event) => setSpxItemName(event.target.value)}
+                  placeholder="VD: Mỹ phẩm chăm sóc da"
+                  maxLength={120}
+                  className={inputClass}
+                />
+              </Field>
+            </div>
+
+            <div className="mt-3">
+              <Field label="Ghi chú đơn hàng">
+                <textarea
+                  value={customer.note}
+                  onChange={(event) => setCustomer({ ...customer, note: event.target.value })}
+                  rows={2}
+                  placeholder="VD: Gửi kèm hóa đơn VAT, xuất kho…"
+                  className={inputClass}
+                />
+              </Field>
+            </div>
+
+            <div className="mt-3">
+              <Field label="Ghi chú cho shipper">
+                <textarea
+                  value={shipperNote}
+                  onChange={(event) => setShipperNote(event.target.value)}
+                  rows={2}
+                  placeholder="VD: Gọi trước khi giao, giao ngoài giờ…"
+                  className={inputClass}
+                />
               </Field>
             </div>
           </Card>
@@ -874,6 +943,28 @@ export default function OrderCreateScreen({ orderId = '' }) {
             {lots.length === 0 && !loadingLots ? <p className="py-6 text-center text-[12px] text-ink-400">Sản phẩm chưa có lô còn tồn.</p> : null}
           </div>
         )}
+      </Sheet>
+
+      <Sheet open={statusOpen} title="Cập nhật trạng thái đơn" onClose={() => setStatusOpen(false)}>
+        <div className="space-y-1.5">
+          {ERP_STATUS.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              disabled={statusSaving}
+              onClick={() => changeStatus(item.key)}
+              className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-[12.5px] font-semibold disabled:opacity-60 ${
+                orderStatusLabel === item.label
+                  ? 'border-brand-500 bg-brand-50 text-brand-800'
+                  : 'border-line bg-white text-ink-800'
+              }`}
+            >
+              <span>{item.label}</span>
+              {statusSaving && orderStatusLabel === item.label ? <Loader2 className="h-4 w-4 animate-spin text-brand-600" /> : null}
+              {!statusSaving && (orderStatusLabel === item.label) ? <Check className="h-4 w-4 text-brand-600" /> : null}
+            </button>
+          ))}
+        </div>
       </Sheet>
     </div>
   )

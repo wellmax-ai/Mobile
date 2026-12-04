@@ -111,6 +111,7 @@ export const endpoints = {
   dashboardCompany: (params) => withQuery('/api/erp/sales-dashboard', params),
   dashboardPersonal: (params) => withQuery('/api/erp/sales-dashboard/personal', params),
   orders: (params) => withQuery('/api/erp/orders/search', params),
+  orderAccessScope: '/api/erp/orders/access-scope',
   createOrder: '/api/erp/orders',
   order: (id) => `/api/erp/orders/${id}`,
   orderStatus: (id) => `/api/erp/orders/${id}/status`,

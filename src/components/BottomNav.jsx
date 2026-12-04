@@ -9,7 +9,7 @@ import { useSafeArea } from '../utils/safeArea.js'
 const TABS = [
   { key: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard, routes: ['dashboard'] },
   { key: 'orders', label: 'Đơn hàng', icon: ShoppingBag, routes: ['orders', 'order', 'order-create', 'order-edit', 'overdue'], badgeKey: 'orders' },
-  { key: 'attendance', label: 'Chấm công', icon: Clock3, routes: ['attendance', 'attendance-calendar', 'attendance-review', 'payroll'] },
+  { key: 'attendance', label: 'Chấm công', icon: Clock3, routes: ['attendance', 'attendance-calendar', 'attendance-review', 'payroll'], highlight: true },
   { key: 'chat', label: 'Chat', icon: MessageCircle, routes: ['chat'], badgeKey: 'chat' },
   { key: 'more', label: 'Thêm', icon: LayoutGrid, routes: ['more', 'invoices', 'stock-check', 'stock-import'] }
 ]
@@ -55,6 +55,7 @@ export default function BottomNav({ route }) {
         {TABS.map((tab) => {
           const active = tab.routes.includes(route)
           const Icon = tab.icon
+          const highlight = tab.highlight === true
           const badge = tab.badgeKey === 'chat' ? chatUnread : tab.badgeKey === 'orders' ? orderBadge : 0
           return (
             <button
@@ -62,19 +63,25 @@ export default function BottomNav({ route }) {
               type="button"
               onClick={() => navigate(tab.key)}
               className={cls(
-                'relative flex min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 text-[11px] transition',
-                active ? 'text-brand-600' : 'text-ink-400'
+                'relative flex min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] transition',
+                highlight ? (active ? 'text-brand-700' : 'text-brand-600') : (active ? 'text-brand-600' : 'text-ink-400'),
+                highlight ? 'pt-0 pb-1' : 'py-1'
               )}
             >
-              <span className="relative">
-                <Icon className={cls('h-5 w-5', active ? 'text-brand-600' : 'text-ink-400')} strokeWidth={active ? 2.4 : 1.8} />
+              <span className={highlight
+                ? `relative -mt-5 flex h-12 w-12 items-center justify-center rounded-full text-white shadow-lg ring-4 ring-white ${active ? 'bg-brand-700' : 'bg-brand-600'}`
+                : 'relative'}>
+                <Icon
+                  className={cls(highlight ? 'h-6 w-6 text-white' : 'h-5 w-5', !highlight && (active ? 'text-brand-600' : 'text-ink-400'))}
+                  strokeWidth={highlight ? 2.4 : active ? 2.4 : 1.8}
+                />
                 {badge > 0 ? (
                   <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#DC2626] px-1 text-[10px] font-extrabold text-white">
                     {badge > 99 ? '99+' : badge}
                   </span>
                 ) : null}
               </span>
-              <span className={active ? 'font-bold' : 'font-medium'}>{tab.label}</span>
+              <span className={highlight ? 'font-extrabold text-brand-700' : active ? 'font-bold' : 'font-medium'}>{tab.label}</span>
             </button>
           )
         })}

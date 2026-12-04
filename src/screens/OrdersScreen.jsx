@@ -37,6 +37,7 @@ export default function OrdersScreen({ initialStatus = '' }) {
   const [filterOpen, setFilterOpen] = useState(false)
   const [channels, setChannels] = useState([])
   const [users, setUsers] = useState([])
+  const [canFilterStaff, setCanFilterStaff] = useState(true)
   const [filterChannel, setFilterChannel] = useState('')
   const [filterStaff, setFilterStaff] = useState('')
 
@@ -52,9 +53,12 @@ export default function OrdersScreen({ initialStatus = '' }) {
       .then((result) => setOverdueTotal(result?.summary?.total ?? null))
       .catch(() => setOverdueTotal(null))
     api(endpoints.channelsConfig).then((data) => setChannels(Array.isArray(data) ? data : [])).catch(() => {})
-    api(endpoints.users)
-      .then((data) => setUsers((Array.isArray(data) ? data : []).filter((item) => item.isSales && item.isActive !== false)))
-      .catch(() => {})
+    api(endpoints.orderAccessScope)
+      .then((scope) => {
+        setCanFilterStaff(scope?.canFilterStaff !== false)
+        setUsers(Array.isArray(scope?.staff) ? scope.staff.map((name) => ({ name })) : [])
+      })
+      .catch(() => setUsers([]))
   }, [])
 
   useEffect(() => {
@@ -299,19 +303,21 @@ export default function OrdersScreen({ initialStatus = '' }) {
             </div>
           </div>
 
-          <div>
-            <label className="mb-1.5 block font-semibold text-ink-700">Nhân viên phụ trách</label>
-            <select
-              value={filterStaff}
-              onChange={(event) => setFilterStaff(event.target.value)}
-              className="h-[44px] w-full rounded-xl border border-line bg-slate-50 px-3 font-medium"
-            >
-              <option value="">Tất cả nhân viên</option>
-              {users.map((item) => (
-                <option key={item.id} value={item.name}>{item.name}</option>
-              ))}
-            </select>
-          </div>
+          {canFilterStaff ? (
+            <div>
+              <label className="mb-1.5 block font-semibold text-ink-700">Nhân viên phụ trách</label>
+              <select
+                value={filterStaff}
+                onChange={(event) => setFilterStaff(event.target.value)}
+                className="h-[44px] w-full rounded-xl border border-line bg-slate-50 px-3 font-medium"
+              >
+                <option value="">Tất cả nhân viên</option>
+                {users.map((item) => (
+                  <option key={item.name} value={item.name}>{item.name}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-2 gap-3 pt-2">
             <button type="button" onClick={resetFilter} className="h-[46px] rounded-xl border border-line font-bold text-ink-700">

@@ -47,16 +47,6 @@ function nearestLocation(locations, position) {
   return best
 }
 
-/** Góc phương vị (0° = Bắc) từ điểm gốc tới vị trí hiện tại — dùng để đặt chấm vị trí trên bản đồ nhỏ. */
-function bearingDegrees(lat1, lon1, lat2, lon2) {
-  const toRad = (deg) => (deg * Math.PI) / 180
-  const toDeg = (rad) => (rad * 180) / Math.PI
-  const dLon = toRad(lon2 - lon1)
-  const y = Math.sin(dLon) * Math.cos(toRad(lat2))
-  const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon)
-  return (toDeg(Math.atan2(y, x)) + 360) % 360
-}
-
 function initials(name) {
   return (name || 'W').split(/\s+/).filter(Boolean).slice(-2).map((word) => word[0]).join('').toUpperCase()
 }
@@ -82,6 +72,7 @@ export default function AttendanceScreen() {
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
+  const autoPunchRef = useRef(false)
 
   const load = useCallback(async () => {
     try {
@@ -376,18 +367,12 @@ export default function AttendanceScreen() {
   }
 
   const startPunch = async (kind) => {
-    // Quét mặt: cấu hình bắt buộc bao nhiêu ảnh thì chụp đủ bấy nhiêu (mặc định 2).
-    const required = today?.faceRequired ? Math.max(1, Number(today?.facePhotoCount) || 2) : 1
+    // Check-in chỉ cần 1 ảnh khuôn mặt (không bắt chụp 2 ảnh như trước).
     const shots = photos.filter((shot) => shot?.file)
-
-    while (shots.length < required) {
-      if (shots.length > 0) {
-        toast(`Chụp thêm ảnh xác thực khuôn mặt (${shots.length + 1}/${required})…`, 'info')
-      }
+    if (shots.length === 0) {
       const captured = await captureSingle()
       if (!captured) return
       shots.push(captured)
-      if (shots.length < required) await new Promise((resolve) => setTimeout(resolve, 900))
     }
 
     const near = nearestLocation(today?.locations, position)
@@ -402,10 +387,23 @@ export default function AttendanceScreen() {
   }
 
   const state = today?.state || 'not_checked_in'
+
+  // Nhận diện khớp → hiển thị đã nhận diện và tự động check-in (không bắt bấm nút lần nữa).
+  useEffect(() => {
+    if (match.state !== 'matched') return undefined
+    if (state !== 'not_checked_in') return undefined
+    if (busy || photos.length > 0 || autoPunchRef.current) return undefined
+    autoPunchRef.current = true
+    toast(`Đã nhận diện ${match.name || user?.name || ''} — tự động check-in…`, 'success')
+    startPunch('in').catch((error) => {
+      toast(error?.message || 'Tự động check-in thất bại, vui lòng bấm nút để thử lại.', 'error')
+    })
+    return undefined
+  }, [match.state, state, busy, photos.length])
   const photo = photos[0] || null
   const faceRequired = today?.faceRequired !== false
-  const facePhotoCount = Math.max(1, Number(today?.facePhotoCount) || 2)
-  const requiredPhotos = faceRequired ? facePhotoCount : 1
+  // Check-in chỉ cần 1 ảnh (bỏ yêu cầu 2 ảnh).
+  const requiredPhotos = 1
   const record = today?.record
   const near = nearestLocation(today?.locations, position)
   const outside = near ? near.distance > Number(near.radiusMeters || 100) : false
@@ -420,20 +418,20 @@ export default function AttendanceScreen() {
   const distanceMeters = near ? Math.max(0, Number(near.distance || 0)) : 0
   const locationConfigured = Array.isArray(today?.locations)
     && today.locations.some((item) => Number(item.latitude) && Number(item.longitude))
-  const mapDot = (() => {
-    if (!position || !near) return null
-    const centerLat = Number(near.latitude || 0)
-    const centerLon = Number(near.longitude || 0)
-    if (!centerLat || !centerLon) return null
-    const ratio = fenceRadius > 0 ? distanceMeters / fenceRadius : 0
-    const radiusPx = Math.min(56, 44 * ratio)
-    const rad = (bearingDegrees(centerLat, centerLon, Number(position.lat), Number(position.lon)) * Math.PI) / 180
-    const leftPct = ((168 + radiusPx * Math.sin(rad)) / 360) * 100
-    const topPct = ((60 - radiusPx * Math.cos(rad)) / 120) * 100
-    return {
-      left: `${Math.min(96, Math.max(4, leftPct))}%`,
-      top: `${Math.min(92, Math.max(8, topPct))}%`
-    }
+  const mapSrc = (() => {
+    if (!position) return ''
+    const lat = Number(position.lat)
+    const lon = Number(position.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return ''
+    const dLat = 0.0018
+    const dLon = 0.0026
+    const bbox = [
+      (lon - dLon).toFixed(6),
+      (lat - dLat).toFixed(6),
+      (lon + dLon).toFixed(6),
+      (lat + dLat).toFixed(6)
+    ].join('%2C')
+    return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat.toFixed(6)}%2C${lon.toFixed(6)}`
   })()
   const googleMapUrl = position
     ? `https://www.google.com/maps?q=${Number(position.lat).toFixed(6)},${Number(position.lon).toFixed(6)}`
@@ -574,7 +572,7 @@ export default function AttendanceScreen() {
             {photos.length > 0
               ? `Đã chụp ${photos.length}/${requiredPhotos} ảnh khuôn mặt • ${user?.name || ''}`
               : match.state === 'matched'
-                ? `✓ Đã nhận diện: ${match.name || user?.name || ''} — bấm Check-in để lưu`
+                ? `✓ Đã nhận diện: ${match.name || user?.name || ''} — đang tự động check-in…`
                 : match.state === 'near'
                   ? 'Khuôn mặt gần khớp ảnh đã đăng ký — chỉnh lại tư thế/ánh sáng'
                   : match.state === 'mismatch'
@@ -600,7 +598,7 @@ export default function AttendanceScreen() {
           ))}
         </div>
         <span className={`text-[10.5px] font-semibold ${photos.length >= requiredPhotos ? 'text-emerald-600' : 'text-amber-600'}`}>
-          {faceRequired ? `Bắt buộc ${requiredPhotos} ảnh khuôn mặt` : 'Ảnh khuôn mặt không bắt buộc'}
+          {faceRequired ? 'Cần 1 ảnh khuôn mặt' : 'Ảnh khuôn mặt không bắt buộc'}
           {' · '}{photos.length}/{requiredPhotos}
         </span>
       </div>
@@ -621,26 +619,29 @@ export default function AttendanceScreen() {
       ) : null}
 
       <div className={`shrink-0 rounded-[18px] border bg-white p-3 shadow-card ${outside ? 'border-[#DC2626]/40' : 'border-slate-100'}`}>
-        <div className="relative h-[108px] overflow-hidden rounded-[14px] border border-slate-200/80 bg-[#EBF3EE]">
-          <svg viewBox="0 0 360 120" className="h-full w-full">
-            <rect x="0" y="0" width="360" height="120" fill="#EEF4F0" />
-            <rect x="18" y="12" width="88" height="40" rx="6" fill="#DCEAD8" />
-            <rect x="235" y="68" width="110" height="42" rx="6" fill="#DCEAD8" />
-            <rect x="240" y="10" width="95" height="36" rx="6" fill="#E2E8F0" opacity="0.6" />
-            <path d="M0 60 L360 60" stroke="#FFFFFF" strokeWidth="11" />
-            <path d="M0 60 L360 60" stroke="#CBD5E1" strokeWidth="1" strokeDasharray="4 4" />
-            <path d="M168 0 L168 120" stroke="#FFFFFF" strokeWidth="12" />
-            <path d="M168 0 L168 120" stroke="#CBD5E1" strokeWidth="1" strokeDasharray="4 4" />
-            <path d="M60 0 L125 120" stroke="#FFFFFF" strokeWidth="6" />
-            <text x="22" y="57" fontSize="8.5" fontWeight="700" fill="#64748B" fontFamily="Inter, sans-serif">TRẦN THÁI TÔNG</text>
-            <text x="176" y="22" fontSize="8.5" fontWeight="700" fill="#64748B" fontFamily="Inter, sans-serif">DUY TÂN</text>
-            <circle cx="168" cy="60" r="44" fill={outside ? 'rgba(220,38,38,0.08)' : 'rgba(90,158,6,0.14)'} stroke={outside ? '#DC2626' : '#5A9E06'} strokeWidth="1.5" strokeDasharray="4 3" />
-            <circle cx="168" cy="60" r="6" fill="#1D6374" stroke="#FFFFFF" strokeWidth="2" />
-          </svg>
+        <div className="relative h-[160px] overflow-hidden rounded-[14px] border border-slate-200/80 bg-[#EBF3EE]">
+          {mapSrc ? (
+            <iframe
+              key={mapSrc}
+              title="Vị trí check-in hiện tại"
+              src={mapSrc}
+              className="h-full w-full border-0"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-1 px-4 text-center">
+              <MapPin className="h-6 w-6 text-slate-400" />
+              <p className="text-[11px] font-semibold text-slate-500">
+                {positionError ? 'Chưa có GPS — bật định vị để xem vị trí' : 'Đang lấy vị trí hiện tại…'}
+              </p>
+            </div>
+          )}
 
-          <div className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-500" style={mapDot || { left: '48%', top: '52%' }}>
-            {position ? <span className={`absolute -inset-2.5 animate-radar rounded-full ${outside ? 'bg-[#DC2626]/40' : 'bg-[#0284C7]/40'}`} /> : null}
-            <div className={`relative h-4 w-4 rounded-full border-2 border-white shadow-md ${outside ? 'bg-[#DC2626]' : 'bg-[#0284C7]'}`} />
+          <div className="pointer-events-none absolute inset-x-2 bottom-2 flex justify-center">
+            <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[10.5px] font-bold text-slate-700 shadow">
+              📍 Vị trí hiện tại của bạn
+            </span>
           </div>
 
           <div className="absolute left-2 top-2">
@@ -720,7 +721,7 @@ export default function AttendanceScreen() {
               className="flex h-[48px] w-full items-center justify-center gap-2 rounded-[14px] bg-brand-600 text-[15px] font-bold text-white shadow-md shadow-brand-600/25 active:bg-brand-700 disabled:opacity-60"
             >
               {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Camera className="h-5 w-5" />}
-              {busy ? 'Đang chấm công…' : match.state === 'matched' ? 'Check-in' : 'Chụp ảnh & Check-in'}
+              {busy ? 'Đang chấm công…' : match.state === 'matched' ? 'Đang tự động check-in…' : 'Chụp ảnh & Check-in'}
             </button>
           </div>
         ) : state === 'checked_in' ? (
