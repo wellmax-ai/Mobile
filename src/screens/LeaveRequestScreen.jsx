@@ -69,8 +69,9 @@ export default function LeaveRequestScreen({ openId = '' }) {
   // Form gửi đơn
   const [formOpen, setFormOpen] = useState(false)
   const [step, setStep] = useState(1)
-  const [form, setForm] = useState({ type: 'Leave', scope: 'FullDay', date: todayISO(), lateTime: '08:30', reason: '' })
+  const [form, setForm] = useState({ type: 'Leave', scope: 'FullDay', date: todayISO(), lateTime: '08:30', reason: '', useAnnualLeave: false })
   const [saving, setSaving] = useState(false)
+  const [balance, setBalance] = useState(null)
 
   // Từ chối
   const [rejectMode, setRejectMode] = useState(false)
@@ -83,6 +84,17 @@ export default function LeaveRequestScreen({ openId = '' }) {
       return data
     } catch {
       setSummary(null)
+      return null
+    }
+  }, [])
+
+  const loadAnnualBalance = useCallback(async (date) => {
+    try {
+      const data = await api(endpoints.leaveAnnualBalance({ date }))
+      setBalance(data)
+      return data
+    } catch {
+      setBalance(null)
       return null
     }
   }, [])
@@ -123,9 +135,10 @@ export default function LeaveRequestScreen({ openId = '' }) {
   }, [openId, user?.id])
 
   const openCreate = () => {
-    setForm({ type: 'Leave', scope: 'FullDay', date: todayISO(), lateTime: '08:30', reason: '' })
+    setForm({ type: 'Leave', scope: 'FullDay', date: todayISO(), lateTime: '08:30', reason: '', useAnnualLeave: false })
     setStep(1)
     setFormOpen(true)
+    loadAnnualBalance(todayISO())
   }
 
   const validateStep = (target) => {
@@ -163,7 +176,8 @@ export default function LeaveRequestScreen({ openId = '' }) {
           scope: form.type === 'Late' ? 'FullDay' : form.scope,
           leaveDate: form.date,
           lateTime: form.type === 'Late' ? form.lateTime : null,
-          reason: form.reason.trim()
+          reason: form.reason.trim(),
+          useAnnualLeave: form.type === 'Leave' && form.scope === 'FullDay' ? Boolean(form.useAnnualLeave) : false
         }
       })
       toast(result?.message || 'Đã gửi đơn xin phép.', 'success')
@@ -294,6 +308,7 @@ export default function LeaveRequestScreen({ openId = '' }) {
                 <p className="mt-0.5 text-[11.5px] font-semibold text-ink-700">
                   {item.typeLabel}
                   {item.type === 'Late' && item.lateTime ? ` · vào ${item.lateTime}` : ''}
+                  {item.type === 'Leave' && item.leaveKindLabel ? ` · ${item.leaveKindLabel}` : ''}
                 </p>
               </div>
               <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_TONE[item.status] || STATUS_TONE.Pending}`}>
@@ -356,7 +371,16 @@ export default function LeaveRequestScreen({ openId = '' }) {
 
               <div className={`grid gap-2 ${form.type === 'Late' ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 <Field label="Ngày *">
-                  <input type="date" value={form.date} onChange={(event) => setForm((previous) => ({ ...previous, date: event.target.value }))} className={inputClass} />
+                  <input
+                    type="date"
+                    value={form.date}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      setForm((previous) => ({ ...previous, date: value }))
+                      if (form.type === 'Leave') loadAnnualBalance(value)
+                    }}
+                    className={inputClass}
+                  />
                 </Field>
                 {form.type === 'Late' ? (
                   <Field label="Giờ vào dự kiến *">
@@ -366,20 +390,53 @@ export default function LeaveRequestScreen({ openId = '' }) {
               </div>
 
               {form.type === 'Leave' ? (
-                <Field label="Buổi nghỉ *">
-                  <div className="flex gap-1.5">
-                    {SCOPES.map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => setForm((previous) => ({ ...previous, scope: item.key }))}
-                        className={`flex-1 rounded-xl border px-2 py-2 text-[11.5px] font-semibold ${form.scope === item.key ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-line bg-white text-ink-600'}`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </Field>
+                <>
+                  <Field label="Buổi nghỉ *">
+                    <div className="flex gap-1.5">
+                      {SCOPES.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => setForm((previous) => ({
+                            ...previous,
+                            scope: item.key,
+                            useAnnualLeave: item.key === 'FullDay' ? previous.useAnnualLeave : false
+                          }))}
+                          className={`flex-1 rounded-xl border px-2 py-2 text-[11.5px] font-semibold ${form.scope === item.key ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-line bg-white text-ink-600'}`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </Field>
+
+                  {form.scope === 'FullDay' ? (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                      <label className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(form.useAnnualLeave)}
+                          disabled={!balance || Number(balance.remainingDays || 0) < 1}
+                          onChange={(event) => setForm((previous) => ({ ...previous, useAnnualLeave: event.target.checked }))}
+                          className="mt-0.5 h-4 w-4 rounded border-emerald-300 accent-emerald-600 disabled:opacity-50"
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-[12px] font-bold text-emerald-800">Dùng nghỉ phép năm (hưởng lương)</span>
+                          <span className="mt-0.5 block text-[10.5px] text-emerald-700">
+                            {balance
+                              ? `Phép năm ${balance.year}: được ${balance.accruedDays} ngày · đã dùng ${balance.usedDays}${Number(balance.pendingDays || 0) > 0 ? ` + ${balance.pendingDays} chờ duyệt` : ''} · còn ${balance.remainingDays} ngày`
+                              : 'Đang tải số ngày phép…'}
+                          </span>
+                          {balance && Number(balance.remainingDays || 0) < 1 ? (
+                            <span className="mt-0.5 block text-[10.5px] font-semibold text-rose-600">
+                              Đã hết phép năm — chọn nghỉ không lương hoặc liên hệ quản trị.
+                            </span>
+                          ) : null}
+                        </span>
+                      </label>
+                    </div>
+                  ) : null}
+                </>
               ) : null}
 
               <p className="rounded-xl bg-slate-50 px-3 py-2 text-[10.5px] text-ink-500">
@@ -395,7 +452,9 @@ export default function LeaveRequestScreen({ openId = '' }) {
               <div className="rounded-xl bg-slate-50 p-3 text-[11.5px] text-ink-700">
                 <p className="font-bold">{form.type === 'Late' ? 'Xin đi muộn' : 'Xin nghỉ'} · {String(form.date || '').split('-').reverse().join('/')}</p>
                 <p className="mt-0.5 text-ink-500">
-                  {form.type === 'Late' ? `Giờ vào dự kiến: ${form.lateTime}` : SCOPES.find((item) => item.key === form.scope)?.label}
+                  {form.type === 'Late'
+                    ? `Giờ vào dự kiến: ${form.lateTime}`
+                    : `${SCOPES.find((item) => item.key === form.scope)?.label}${form.scope === 'FullDay' ? (form.useAnnualLeave ? ' · Nghỉ phép hưởng lương' : ' · Nghỉ không lương') : ''}`}
                 </p>
               </div>
 
@@ -455,6 +514,11 @@ export default function LeaveRequestScreen({ openId = '' }) {
                 </span>
               </div>
               <p className="mt-1 text-[11.5px] text-ink-600">{selected.scopeLabel}{selected.type === 'Late' && selected.lateTime ? ` · vào ${selected.lateTime}` : ''}</p>
+              {selected.type === 'Leave' ? (
+                <p className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10.5px] font-bold ${selected.useAnnualLeave ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-ink-600'}`}>
+                  {selected.leaveKindLabel || (selected.useAnnualLeave ? 'Nghỉ phép (hưởng lương)' : 'Nghỉ không lương')}
+                </p>
+              ) : null}
               <p className="mt-1 text-[11.5px] text-ink-700">Lý do: {selected.reason}</p>
               <div className="mt-1.5 space-y-0.5 text-[10.5px] text-ink-500">
                 <p>Người gửi: {selected.userName}{selected.department ? ` · ${selected.department}` : ''}</p>

@@ -137,6 +137,7 @@ export const endpoints = {
   leaveMine: '/api/leave-requests/mine',
   leaveInbox: (params) => withQuery('/api/leave-requests/inbox', params),
   leaveSummary: '/api/leave-requests/summary',
+  leaveAnnualBalance: (params) => withQuery('/api/leave-requests/annual-balance', params),
   leaveCreate: '/api/leave-requests',
   leaveApprove: (id) => `/api/leave-requests/${id}/approve`,
   leaveReject: (id) => `/api/leave-requests/${id}/reject`,
